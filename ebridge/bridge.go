@@ -74,8 +74,8 @@ type CallBridge struct {
 	waiter   *waiter.Waiter[*EventData]
 }
 
-// NewCallWrapper 创建基于通道和回调的事件桥，callback 用于处理未匹配到等待响应的事件。
-func NewCallWrapper(ctx context.Context, callback func(*EventData)) *CallBridge {
+// NewCallBridge 创建基于通道和回调的事件桥，callback 用于处理未匹配到等待响应的事件。
+func NewCallBridge(ctx context.Context, callback func(*EventData)) *CallBridge {
 	return &CallBridge{
 		ctx:      ctx,
 		ch:       make(chan *EventData),
