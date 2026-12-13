@@ -25,8 +25,8 @@ func EventQueue() <-chan *EventData {
 	return eventQueue
 }
 
-// request 宿主 -> 库方向：把宿主的事件/请求注入库内事件系统，并按 rid 等待响应。
-// C-API Request（同步）与 AsyncSend（异步 goroutine）共用此实现。
+// Request 将宿主请求注入库内事件系统，并按 RID 等待响应。
+// C-API Request（同步）与 AsyncSend（异步 goroutine）共用此实现，最长等待一分钟。
 func Request(bridge Bridge, rid uint64, uri string, headers http.Header, body []byte) ([]byte, error) {
 	if bridge == nil {
 		return nil, errors.New("host call bridge is not initialized")

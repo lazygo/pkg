@@ -15,11 +15,18 @@ var (
 	_ SendReceiveCloser = (*CallBridge)(nil)
 )
 
+// WsBridge 基于 WebSocket 连接实现事件收发。
 type WsBridge struct {
 	ctx  context.Context
 	conn *websocket.Conn
 }
 
+// NewWsBridge 使用指定上下文和 WebSocket 连接创建事件桥。
+func NewWsBridge(ctx context.Context, conn *websocket.Conn) *WsBridge {
+	return &WsBridge{ctx: ctx, conn: conn}
+}
+
+// Receive 读取并解析下一条 WebSocket 事件，收到文本 ping 时自动回复 pong。
 func (b *WsBridge) Receive(ctx context.Context) (*EventData, error) {
 	for {
 		_, msg, err := b.conn.Read(b.ctx)
@@ -41,6 +48,7 @@ func (b *WsBridge) Receive(ctx context.Context) (*EventData, error) {
 	}
 }
 
+// Send 将事件编码为 JSON，并通过 WebSocket 文本消息发送。
 func (b *WsBridge) Send(data *EventData) error {
 	msg, err := json.Marshal(data)
 	if err != nil {
@@ -53,10 +61,12 @@ func (b *WsBridge) Send(data *EventData) error {
 	return nil
 }
 
+// Close 以正常关闭状态关闭 WebSocket 连接。
 func (b *WsBridge) Close() error {
 	return b.conn.Close(websocket.StatusNormalClosure, "normal closure")
 }
 
+// CallBridge 通过通道和回调传递事件，并处理请求与响应的 RID 配对。
 type CallBridge struct {
 	ctx      context.Context
 	ch       chan *EventData
@@ -64,6 +74,17 @@ type CallBridge struct {
 	waiter   *waiter.Waiter[*EventData]
 }
 
+// NewCallWrapper 创建基于通道和回调的事件桥，callback 用于处理未匹配到等待响应的事件。
+func NewCallWrapper(ctx context.Context, callback func(*EventData)) *CallBridge {
+	return &CallBridge{
+		ctx:      ctx,
+		ch:       make(chan *EventData),
+		callback: callback,
+		waiter:   waiter.NewWaiter[*EventData](),
+	}
+}
+
+// SendRequest 将请求写入接收通道，上下文取消时返回对应错误。
 func (b *CallBridge) SendRequest(ctx context.Context, req *EventData) error {
 	select {
 	case <-ctx.Done():
@@ -73,6 +94,8 @@ func (b *CallBridge) SendRequest(ctx context.Context, req *EventData) error {
 	}
 }
 
+// Waiter 返回等待指定 RID 响应的函数和取消函数。
+// RID 为空或为 "0" 时，等待函数返回 ErrEventRIDRequired。
 func (b *CallBridge) Waiter(ctx context.Context, rid string) (func() (*EventData, error), func()) {
 	if rid == "" || rid == "0" {
 		return func() (*EventData, error) { return nil, ErrEventRIDRequired }, func() {}
@@ -80,6 +103,7 @@ func (b *CallBridge) Waiter(ctx context.Context, rid string) (func() (*EventData
 	return b.waiter.Get(ctx, rid)
 }
 
+// Receive 从通道接收事件，通道关闭时返回 ErrChannelClosed。
 func (b *CallBridge) Receive(ctx context.Context) (*EventData, error) {
 	select {
 	case <-ctx.Done():
@@ -92,23 +116,23 @@ func (b *CallBridge) Receive(ctx context.Context) (*EventData, error) {
 	}
 }
 
+// Send 优先按非零 RID 将事件投递给等待中的请求，未匹配时调用 callback。
 func (b *CallBridge) Send(req *EventData) error {
-	// 解析数据判断是给cb还是写入给pipe
 	if req.RID > 0 {
 		ok, err := b.waiter.Put(b.ctx, strconv.FormatUint(req.RID, 10), req)
 		if err != nil {
 			return err
 		}
 		if ok {
-			// 写入成功，直接返回
 			return nil
 		}
 	}
-	// rid = 0 或 put失败，则写入pipe
+	// RID 为 0 或没有匹配的等待请求时，交给回调处理。
 	b.callback(req)
 	return nil
 }
 
+// Close 关闭事件接收通道。
 func (b *CallBridge) Close() error {
 	close(b.ch)
 	return nil
