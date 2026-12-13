@@ -10,6 +10,11 @@ import (
 	"github.com/lazygo/pkg/waiter"
 )
 
+var (
+	_ SendReceiveCloser = (*WsBridge)(nil)
+	_ SendReceiveCloser = (*CallBridge)(nil)
+)
+
 type WsBridge struct {
 	ctx  context.Context
 	conn *websocket.Conn
