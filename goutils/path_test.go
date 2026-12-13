@@ -2,6 +2,8 @@ package goutils
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -83,10 +85,111 @@ func TestIsValidPathRoot(t *testing.T) {
 		{"C:\\", true},
 		{"C:", false},
 		{"/bad<name>", false},
+		{"/usr//local", false},
+		{"//server/share", false},
+		{"C:/Windows//System32", false},
+		{"C:\\\\Windows", false},
+		{"/C:/Windows/System32", true},
 	}
 	for _, c := range cases {
 		if got := IsValidPath(c.path); got != c.want {
 			t.Errorf("IsValidPath(%q) = %v, want %v", c.path, got, c.want)
 		}
+	}
+}
+
+func TestAbsolutePathChecks(t *testing.T) {
+	tests := []struct {
+		path    string
+		linux   bool
+		windows bool
+	}{
+		{path: "/usr/local", linux: true},
+		{path: "/usr//local"},
+		{path: "/bad<name>"},
+		{path: "C:/Windows", windows: true},
+		{path: `C:\Windows`, windows: true},
+		{path: `C:\bad|path`},
+		{path: "C:Windows"},
+		{path: "relative/path"},
+	}
+
+	for _, tt := range tests {
+		if got := IsAbsoluteLinuxPath(tt.path); got != tt.linux {
+			t.Errorf("IsAbsoluteLinuxPath(%q) = %v, want %v", tt.path, got, tt.linux)
+		}
+		if got := IsAbsoluteWindowsPath(tt.path); got != tt.windows {
+			t.Errorf("IsAbsoluteWindowsPath(%q) = %v, want %v", tt.path, got, tt.windows)
+		}
+		if got := IsAbsolutePath(tt.path); got != (tt.linux || tt.windows) {
+			t.Errorf("IsAbsolutePath(%q) = %v, want %v", tt.path, got, tt.linux || tt.windows)
+		}
+	}
+}
+
+func TestValidPathChecks(t *testing.T) {
+	tests := []struct {
+		path     string
+		linux    bool
+		windows  bool
+		relative bool
+	}{
+		{path: "relative/path", linux: true, windows: true, relative: true},
+		{path: `..\file`, linux: true, windows: true, relative: true},
+		{path: "/usr/local", linux: true},
+		{path: "C:/Windows", windows: true},
+		{path: ""},
+		{path: "relative//path"},
+		{path: "C:missing/slash"},
+	}
+
+	for _, tt := range tests {
+		if got := IsValidLinuxPath(tt.path); got != tt.linux {
+			t.Errorf("IsValidLinuxPath(%q) = %v, want %v", tt.path, got, tt.linux)
+		}
+		if got := IsValidWindowsPath(tt.path); got != tt.windows {
+			t.Errorf("IsValidWindowsPath(%q) = %v, want %v", tt.path, got, tt.windows)
+		}
+		if got := IsValidRelativePath(tt.path); got != tt.relative {
+			t.Errorf("IsValidRelativePath(%q) = %v, want %v", tt.path, got, tt.relative)
+		}
+		if got := IsValidPath(tt.path); got != (tt.linux || tt.windows) {
+			t.Errorf("IsValidPath(%q) = %v, want %v", tt.path, got, tt.linux || tt.windows)
+		}
+	}
+}
+
+func TestFileSystemPathChecks(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.txt")
+	if err := os.WriteFile(file, []byte("content"), 0o600); err != nil {
+		t.Fatalf("create test file: %v", err)
+	}
+
+	tests := []struct {
+		name       string
+		path       string
+		pathExists bool
+		file       bool
+		dir        bool
+	}{
+		{name: "directory", path: dir, pathExists: true, dir: true},
+		{name: "file", path: file, pathExists: true, file: true},
+		{name: "missing", path: filepath.Join(dir, "missing")},
+		{name: "empty", path: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := PathExists(tt.path); got != tt.pathExists {
+				t.Errorf("PathExists(%q) = %v, want %v", tt.path, got, tt.pathExists)
+			}
+			if got := FileExists(tt.path); got != tt.file {
+				t.Errorf("FileExists(%q) = %v, want %v", tt.path, got, tt.file)
+			}
+			if got := DirExists(tt.path); got != tt.dir {
+				t.Errorf("DirExists(%q) = %v, want %v", tt.path, got, tt.dir)
+			}
+		})
 	}
 }
