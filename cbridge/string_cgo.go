@@ -1,10 +1,9 @@
+//go:build cgo
+// +build cgo
+
 package cbridge
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"net/http"
 	"unicode/utf16"
 	"unsafe"
 )
@@ -14,15 +13,6 @@ import (
 */
 import "C"
 
-type EventData = struct {
-	RID    uint64          `json:"rid"`              // 请求响应配对ID；需要响应时必须非零
-	URI    string          `json:"uri"`              // 内部路由URI，或主动推送时的业务主题
-	Header http.Header     `json:"header,omitempty"` // 透传给内部请求的Header
-	Body   json.RawMessage `json:"body"`             // 请求或响应Body
-}
-
-var eventQueue = make(chan *EventData, 2<<10)
-
 // CopyString 将src字符串复制到宿主输出buffer，size表示buffer容量。
 func CopyString(dest unsafe.Pointer, src unsafe.Pointer, size uint) {
 	C.CopyString((*C.TCHAR)(dest), (*C.TCHAR)(src), C.uint(size))
@@ -31,54 +21,6 @@ func CopyString(dest unsafe.Pointer, src unsafe.Pointer, size uint) {
 // Free 释放由GoStringTChar分配的C内存。
 func Free(p unsafe.Pointer) {
 	C.free(p)
-}
-
-// EventQueue 返回宿主轮询模式的只读事件队列。
-func EventQueue() <-chan *EventData {
-	return eventQueue
-}
-
-// CallHandle 按投递模式将请求回调、发送或放入宿主轮询队列。
-// handle为回调函数指针或窗口句柄的整数值，具体含义由投递模式决定。
-func CallHandle(mode uint, handle uintptr, rid uint64, uri string, reqBody []byte) error {
-	switch mode {
-	case C.DELIVERY_MODE_CALLBACK:
-		cURI := GoStringTChar(uri)
-		defer C.free(unsafe.Pointer(cURI))
-		cBody := GoStringTChar(string(reqBody))
-		defer C.free(unsafe.Pointer(cBody))
-		C.InvokeCallback(C.uintptr_t(handle), C.uint64_t(rid), (*C.TCHAR)(cURI), (*C.TCHAR)(cBody))
-		return nil
-	case C.DELIVERY_MODE_SEND_MESSAGE:
-		cURI := GoStringTChar(uri)
-		defer C.free(unsafe.Pointer(cURI))
-		cBody := GoStringTChar(string(reqBody))
-		defer C.free(unsafe.Pointer(cBody))
-		ret := C.InvokeSend(C.uintptr_t(handle), C.uint64_t(rid), (*C.TCHAR)(cURI), (*C.TCHAR)(cBody))
-		if ret != 0 {
-			return fmt.Errorf("send message fail: %d", ret)
-		}
-		return nil
-	case C.DELIVERY_MODE_EVENT_LOOP:
-		event := &EventData{
-			RID:    rid,
-			URI:    uri,
-			Header: http.Header{},
-			Body:   reqBody,
-		}
-		select {
-		default:
-			// 清理eventQueue，防止eventQueue满
-			select {
-			case <-eventQueue:
-			default:
-			}
-			return errors.New("event queue is full")
-		case eventQueue <- event:
-			return nil
-		}
-	}
-	return errors.New("invalid mode")
 }
 
 // tcharWidth 是 C 侧 TCHAR 的宽度（字节数）：1=char（按 UTF-8 解释），2=UTF-16，4=UTF-32。
