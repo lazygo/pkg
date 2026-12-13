@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/ArtisanCloud/PowerWeChat/v3 v3.4.60
+	github.com/coder/websocket v1.8.16
 	github.com/cristalhq/jwt/v5 v5.4.0
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/smartwalle/alipay/v3 v3.2.31

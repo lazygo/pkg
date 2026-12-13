@@ -1,7 +1,7 @@
 //go:build cgo
 // +build cgo
 
-package cbridge
+package ebridge
 
 import (
 	"unicode/utf16"

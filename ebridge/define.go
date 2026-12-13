@@ -1,8 +1,9 @@
-package cbridge
+package ebridge
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -24,8 +25,13 @@ type SendReceiveCloser interface {
 	Close() error
 }
 
-type CallBridge interface {
+type Bridge interface {
 	SendReceiveCloser
 	SendRequest(ctx context.Context, req *EventData) error
 	Waiter(ctx context.Context, rid string) (func() (*EventData, error), func())
 }
+
+var (
+	ErrEventRIDRequired = errors.New("rid is required") // ErrEventRIDRequired 表示请求响应配对缺少非零RID。
+	ErrChannelClosed    = errors.New("channel closed")
+)

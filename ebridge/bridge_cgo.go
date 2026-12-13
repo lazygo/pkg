@@ -1,7 +1,7 @@
 //go:build cgo
 // +build cgo
 
-package cbridge
+package ebridge
 
 import (
 	"context"
@@ -27,8 +27,8 @@ func EventQueue() <-chan *EventData {
 
 // request 宿主 -> 库方向：把宿主的事件/请求注入库内事件系统，并按 rid 等待响应。
 // C-API Request（同步）与 AsyncSend（异步 goroutine）共用此实现。
-func Request(callBridge CallBridge, rid uint64, uri string, headers http.Header, body []byte) ([]byte, error) {
-	if callBridge == nil {
+func Request(bridge Bridge, rid uint64, uri string, headers http.Header, body []byte) ([]byte, error) {
+	if bridge == nil {
 		return nil, errors.New("host call bridge is not initialized")
 	}
 	req := &EventData{
@@ -39,8 +39,8 @@ func Request(callBridge CallBridge, rid uint64, uri string, headers http.Header,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	wait, cancel := callBridge.Waiter(ctx, strconv.FormatUint(rid, 10))
-	err := callBridge.SendRequest(ctx, req)
+	wait, cancel := bridge.Waiter(ctx, strconv.FormatUint(rid, 10))
+	err := bridge.SendRequest(ctx, req)
 	if err != nil {
 		cancel()
 		return nil, err
