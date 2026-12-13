@@ -12,7 +12,7 @@ import (
 
 var (
 	_ SendReceiveCloser = (*WsBridge)(nil)
-	_ SendReceiveCloser = (*CallBridge)(nil)
+	_ Bridge            = (*CallBridge)(nil)
 )
 
 // WsBridge 基于 WebSocket 连接实现事件收发。
