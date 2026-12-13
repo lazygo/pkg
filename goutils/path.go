@@ -61,6 +61,14 @@ func isValidWindowsPathFormat(path string) bool {
 	return re.MatchString(path)
 }
 
+// isValidRelativePathFormat validates a relative path using forward slashes.
+// Backslashes are allowed because they are valid in Linux file names and used as Windows separators.
+func isValidRelativePathFormat(path string) bool {
+	regex := `^[^/<>:"|?*\r\n]+(?:/[^/<>:"|?*\r\n]+)*/?$`
+	re := regexp.MustCompile(regex)
+	return re.MatchString(path)
+}
+
 // normalizeWindowsPath normalizes a Windows path by replacing '/' with '\'.
 func normalizeWindowsPath(path string) string {
 	// Only replace '/' with '\' if the path seems like a Windows path
@@ -71,10 +79,10 @@ func normalizeWindowsPath(path string) string {
 	return path
 }
 
-// IsValidPath checks if the path is valid for either Linux or Windows.
+// IsValidPath checks if the absolute or relative path is valid for either Linux or Windows.
 func IsValidPath(path string) bool {
 	if !isAbsolutePath(path) {
-		return false
+		return isValidRelativePathFormat(path)
 	}
 
 	// Normalize the path for Windows style paths

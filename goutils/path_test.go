@@ -17,13 +17,26 @@ func TestIsValudPath(t *testing.T) {
 		"C:/valid/path/with spaces/file",      // Windows path with spaces using '/'
 		"C:\\valid\\path\\with spaces\\file",  // Windows path with spaces using '\'
 		"/C:\\valid\\path\\with spaces\\file", // Windows path with spaces using '\'
+		"relative/path/to/file",
+		"./relative/path/to/file",
+		"../relative/path/to/file",
+		"file.txt",
+		".",
+		"..",
+		"./",
+		"../",
+		"relative\\path\\to\\文件",
+		".\\relative\\path\\to\\file",
+		"..\\relative\\path\\to\\file",
 	}
 
 	invalidPaths := []string{
 		"/invalid/path/<>/to/file",          // Invalid Linux-like path
 		"C:/invalid/path/<>/file",           // Invalid Windows path using '/'
 		"C:\\invalid\\path\\<>\\file",       // Invalid Windows path using '\'
-		"relative/path/to/file",             // Relative path (not absolute)
+		"relative//path/to/file",            // Relative path with an empty segment
+		"relative/path/<>/file",             // Relative path with invalid characters
+		"relative\\invalid|path",            // Relative Windows path with invalid characters
 		"C:missing/slash/after/drive",       // Invalid Windows path missing slash after drive letter
 		"/invalidpath/!@#$%^&()`-_+=:;'\"",  // Linux-like path with invalid characters
 		"C:\\invalid|path\\with*characters", // Windows path with invalid characters
@@ -63,7 +76,7 @@ func TestIsValidPathRoot(t *testing.T) {
 		{"/usr/local/bin", true},
 		{"/trailing/", true},
 		{"/path with space/中文目录", true},
-		{"usr/local", false},
+		{"usr/local", true},
 		{"", false},
 		{"C:\\Windows\\System32", true},
 		{"C:/Windows/System32", true},
