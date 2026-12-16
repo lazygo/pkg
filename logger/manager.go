@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 )
 
@@ -54,7 +55,10 @@ func Init(config Config) error {
 		}
 		loggers[instanceConfig.Name] = log
 	}
-	if _, ok := loggers[config.DefaultName]; !ok {
+
+	if deflog, ok := loggers[config.DefaultName]; ok {
+		slog.SetDefault(deflog.Logger)
+	} else {
 		closeAll()
 		return fmt.Errorf("logger: invalid default logger %q", config.DefaultName)
 	}
