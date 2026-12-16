@@ -1,12 +1,5 @@
 package logger
 
-// Config describes logger initialization. DefaultName selects the instance
-// returned by Default; every instance owns its routes and backend lifecycles.
-type Config struct {
-	DefaultName string           `json:"default" toml:"default"`
-	Instances   []InstanceConfig `json:"instances" toml:"instances"`
-}
-
 // InstanceConfig describes one named logger and its output routes.
 type InstanceConfig struct {
 	Name     string          `json:"name" toml:"name"`

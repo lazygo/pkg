@@ -21,7 +21,8 @@ var initMu sync.Mutex
 
 // Init validates and constructs all loggers before publishing them. No partial
 // configuration becomes visible when construction of any backend fails.
-func Init(config Config) error {
+// defaultName selects both Default and the process-wide slog default.
+func Init(instances []InstanceConfig, defaultName string) error {
 	initMu.Lock()
 	defer initMu.Unlock()
 
@@ -32,14 +33,14 @@ func Init(config Config) error {
 		return ErrInitialized
 	}
 
-	loggers := make(map[string]*Logger, len(config.Instances))
+	loggers := make(map[string]*Logger, len(instances))
 	closeAll := func() {
 		for _, log := range loggers {
 			_ = log.Close(context.Background())
 		}
 	}
 
-	for _, instanceConfig := range config.Instances {
+	for _, instanceConfig := range instances {
 		if instanceConfig.Name == "" {
 			closeAll()
 			return fmt.Errorf("logger: empty logger name")
@@ -56,16 +57,16 @@ func Init(config Config) error {
 		loggers[instanceConfig.Name] = log
 	}
 
-	if deflog, ok := loggers[config.DefaultName]; ok {
+	if deflog, ok := loggers[defaultName]; ok {
 		slog.SetDefault(deflog.Logger)
 	} else {
 		closeAll()
-		return fmt.Errorf("logger: invalid default logger %q", config.DefaultName)
+		return fmt.Errorf("logger: invalid default logger %q", defaultName)
 	}
 
 	manager.Lock()
 	manager.loggers = loggers
-	manager.defaultName = config.DefaultName
+	manager.defaultName = defaultName
 	manager.initialized = true
 	manager.closed = false
 	manager.Unlock()

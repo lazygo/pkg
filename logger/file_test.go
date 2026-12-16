@@ -89,19 +89,16 @@ func TestManagerLifecycle(t *testing.T) {
 			Option: map[string]string{"id": "manager"},
 		}},
 	}
-	if err := Init(Config{
-		DefaultName: "app",
-		Instances: []InstanceConfig{config, {
-			Name: "access",
-			Backends: []BackendConfig{{
-				Name: "memory", Adapter: "test-memory", Format: "json",
-				Option: map[string]string{"id": "manager-access"},
-			}},
+	if err := Init([]InstanceConfig{config, {
+		Name: "access",
+		Backends: []BackendConfig{{
+			Name: "memory", Adapter: "test-memory", Format: "json",
+			Option: map[string]string{"id": "manager-access"},
 		}},
-	}); err != nil {
+	}}, "app"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Init(Config{}); !errors.Is(err, ErrInitialized) {
+	if err := Init(nil, ""); !errors.Is(err, ErrInitialized) {
 		t.Fatalf("second Init error = %v", err)
 	}
 	log, err := Default()
