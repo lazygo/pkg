@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+type LoggerCtxKey string
+
 // Logger embeds the standard structured logger and implements io.Writer.
 type Logger struct {
 	*slog.Logger
