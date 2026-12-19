@@ -9,6 +9,8 @@
 // Instances represent independent logging pipelines, such as application and
 // access logs. Backends within one instance can select different standard slog
 // levels and can all receive the same record when their level filters match.
+// Backend limits suppress repeated static messages; InfoEvery instead applies
+// an explicit call-site key before records enter any configured backend.
 //
 // Logger.Write creates an Info record rather than bypassing serialization, so
 // raw writes follow the same routing and suppression rules as structured logs.
