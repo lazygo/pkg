@@ -569,6 +569,16 @@ log.WithGroup("request").With(slog.String("path", "/login")).Warn("slow request"
 
 可用 `logger.Instance("name")` 获取命名实例。`Logger` 内嵌 `*slog.Logger`，同时实现 `io.Writer`；`Write` 会去掉一个末尾换行，并将内容作为 Info 消息走相同路由。
 
+### Context 日志选择
+
+`LoggerFor` 优先从 Context 的 `LoggerContextKey` 中读取请求级日志器，并附加 `component` 字段；Context 中没有日志器时，非空 fallback 原样返回，否则使用 `slog.Default()` 并附加组件字段。
+
+```go
+ctx = context.WithValue(ctx, logger.LoggerContextKey, requestLog)
+componentLog := logger.LoggerFor(ctx, fallbackLog, "subscriber")
+componentLog.Info("message received")
+```
+
 ### Printf 帮助函数
 
 `Printf` 和 `PrintfContext` 返回符合 `func(string, ...any)` 签名的闭包，便于接入需要 printf 风格回调的组件。格式化和参数生成一条日志消息，不会把参数转换成 slog 结构化字段。

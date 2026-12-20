@@ -1,7 +1,9 @@
 package logger
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"testing"
 )
@@ -53,5 +55,42 @@ func TestPrintfContextUsesProvidedContext(t *testing.T) {
 	}
 	if handler.record.Level != slog.LevelError {
 		t.Fatalf("level = %v, want ERROR", handler.record.Level)
+	}
+}
+
+func TestLoggerForUsesContextLogger(t *testing.T) {
+	var output bytes.Buffer
+	contextual := slog.New(slog.NewJSONHandler(&output, nil))
+	ctx := context.WithValue(context.Background(), LoggerContextKey, contextual)
+
+	LoggerFor(ctx, slog.Default(), "mesh").Info("hello")
+	assertLogComponent(t, output.Bytes(), "mesh")
+}
+
+func TestLoggerForUsesFallbackUnchanged(t *testing.T) {
+	fallback := slog.Default()
+	if got := LoggerFor(context.Background(), fallback, "worker"); got != fallback {
+		t.Fatal("fallback logger was wrapped or replaced")
+	}
+}
+
+func TestLoggerForUsesDefaultWithComponent(t *testing.T) {
+	previous := slog.Default()
+	defer slog.SetDefault(previous)
+	var output bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+
+	LoggerFor(context.Background(), nil, "scheduler").Info("hello")
+	assertLogComponent(t, output.Bytes(), "scheduler")
+}
+
+func assertLogComponent(t *testing.T, output []byte, want string) {
+	t.Helper()
+	var record map[string]any
+	if err := json.Unmarshal(output, &record); err != nil {
+		t.Fatalf("decode log record: %v", err)
+	}
+	if record["component"] != want {
+		t.Fatalf("component = %v, want %q", record["component"], want)
 	}
 }
