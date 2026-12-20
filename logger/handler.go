@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/lazygo/pkg/ratelimit"
 )
 
 type LoggerCtxKey string
@@ -24,7 +26,7 @@ type Logger struct {
 type route struct {
 	name    string
 	levels  map[slog.Level]struct{}
-	limiter *limiter
+	limiter *ratelimit.Limiter
 	handler slog.Handler
 	backend Backend
 }
@@ -165,21 +167,20 @@ func (h *routerHandler) Handle(ctx context.Context, record slog.Record) error {
 			continue
 		}
 		routeRecord := record
-		var decision limitDecision
+		var decision ratelimit.Decision
 		if route.limiter != nil {
-			var suppressed uint64
-			decision, suppressed = route.limiter.allow(record.Message, time.Now())
-			if !decision.allowed {
+			decision = route.limiter.Allow(record.Message)
+			if !decision.Allowed {
 				continue
 			}
-			if suppressed > 0 {
+			if decision.Suppressed > 0 {
 				routeRecord = record.Clone()
-				routeRecord.AddAttrs(slog.Uint64("suppressed_count", suppressed))
+				routeRecord.AddAttrs(slog.Uint64("suppressed_count", decision.Suppressed))
 			}
 		}
 		if err := route.handler.Handle(ctx, routeRecord); err != nil {
 			if route.limiter != nil {
-				route.limiter.rollback(decision)
+				route.limiter.Rollback(decision)
 			}
 			errs = append(errs, fmt.Errorf("backend %q: %w", route.name, err))
 		}

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lazygo/pkg/ratelimit"
 )
 
 type memoryBackend struct {
@@ -129,7 +131,7 @@ func TestLimitSuppressesRepeatedMessages(t *testing.T) {
 		Backends: []BackendConfig{{
 			Name: "limited", Adapter: "test-memory", Format: "json",
 			Option: map[string]string{"id": "limited"},
-			Limit:  &LimitConfig{Interval: "1h"},
+			Limit:  &LimitConfig{Interval: "20ms"},
 		}},
 	})
 	if err != nil {
@@ -138,10 +140,7 @@ func TestLimitSuppressesRepeatedMessages(t *testing.T) {
 	log.Info("repeated", "value", 1)
 	log.Info("repeated", "value", 2)
 	log.Info("different")
-	limit := log.handler.routes[0].limiter
-	limit.mu.Lock()
-	limit.entries["repeated"].Value.(*limitEntry).allowedAt = time.Now().Add(-2 * time.Hour)
-	limit.mu.Unlock()
+	time.Sleep(40 * time.Millisecond)
 	log.Info("repeated", "value", 3)
 	if err := log.Close(context.Background()); err != nil {
 		t.Fatal(err)
@@ -155,26 +154,6 @@ func TestLimitSuppressesRepeatedMessages(t *testing.T) {
 	}
 	if records[2]["suppressed_count"] != float64(1) {
 		t.Fatalf("suppressed_count = %v", records[2]["suppressed_count"])
-	}
-}
-
-func TestLimiterSuppressedCount(t *testing.T) {
-	limit, err := newLimiter(&LimitConfig{Interval: "1m"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	if decision, _ := limit.allow("key", now); !decision.allowed {
-		t.Fatal("first record was suppressed")
-	}
-	for i := 0; i < 3; i++ {
-		if decision, _ := limit.allow("key", now.Add(time.Second)); decision.allowed {
-			t.Fatal("repeated record was allowed")
-		}
-	}
-	decision, suppressed := limit.allow("key", now.Add(time.Minute))
-	if !decision.allowed || suppressed != 3 {
-		t.Fatalf("allow after interval = %v, %d; want true, 3", decision.allowed, suppressed)
 	}
 }
 
@@ -295,7 +274,7 @@ func TestNilBackendRejected(t *testing.T) {
 	}
 }
 
-func testLoggerForBackend(backend Backend, limit *limiter) *Logger {
+func testLoggerForBackend(backend Backend, limit *ratelimit.Limiter) *Logger {
 	state := &routerState{closeGate: make(chan struct{}, 1)}
 	handler := &routerHandler{state: state, routes: []route{{
 		name:    "test",
@@ -407,28 +386,5 @@ func TestAsyncCloseHonorsContextWhileQueueBlocked(t *testing.T) {
 	}
 	if !base.closed {
 		t.Fatal("wrapped backend was not closed")
-	}
-}
-
-func TestLimiterEvictsLeastRecentlyUsedKey(t *testing.T) {
-	limit, err := newLimiter(&LimitConfig{Interval: "1h", MaxKeys: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	limit.allow("first", now)
-	limit.allow("second", now)
-	limit.allow("first", now.Add(time.Second))
-	limit.allow("third", now.Add(2*time.Second))
-	if _, ok := limit.entries["second"]; ok {
-		t.Fatal("least recently used key was not evicted")
-	}
-	for _, key := range []string{"first", "third"} {
-		if _, ok := limit.entries[key]; !ok {
-			t.Fatalf("expected key %q was evicted", key)
-		}
-	}
-	if limit.lru.Len() != 2 {
-		t.Fatalf("LRU length = %d, want 2", limit.lru.Len())
 	}
 }

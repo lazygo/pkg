@@ -5,12 +5,14 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/lazygo/pkg/ratelimit"
 )
 
 var everyLimiters = struct {
 	sync.Mutex
-	byInterval map[time.Duration]*limiter
-}{byInterval: make(map[time.Duration]*limiter)}
+	byInterval map[time.Duration]*ratelimit.Limiter
+}{byInterval: make(map[time.Duration]*ratelimit.Limiter)}
 
 // LogEvery writes a record at the requested level at most once per key and
 // interval. The key is explicit and does not need to match record.Message.
@@ -25,12 +27,12 @@ func LogEvery(ctx context.Context, log *slog.Logger, level slog.Level, key strin
 		log.Log(ctx, level, message, args...)
 		return
 	}
-	decision, suppressed := limiterForInterval(interval).allow(key, time.Now())
-	if !decision.allowed {
+	decision := limiterForInterval(interval).Allow(key)
+	if !decision.Allowed {
 		return
 	}
-	if suppressed > 0 {
-		args = append(append([]any{}, args...), "suppressed_count", suppressed)
+	if decision.Suppressed > 0 {
+		args = append(append([]any{}, args...), "suppressed_count", decision.Suppressed)
 	}
 	log.Log(ctx, level, message, args...)
 }
@@ -59,13 +61,13 @@ func ErrorEvery(log *slog.Logger, key string, interval time.Duration, message st
 	LogEvery(context.Background(), log, slog.LevelError, key, interval, message, args...)
 }
 
-func limiterForInterval(interval time.Duration) *limiter {
+func limiterForInterval(interval time.Duration) *ratelimit.Limiter {
 	everyLimiters.Lock()
 	defer everyLimiters.Unlock()
 	if existing, ok := everyLimiters.byInterval[interval]; ok {
 		return existing
 	}
-	created, err := newLimiter(&LimitConfig{Interval: interval.String()})
+	created, err := ratelimit.New(interval)
 	if err != nil {
 		panic(err)
 	}

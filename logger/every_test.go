@@ -19,15 +19,13 @@ func TestInfoEveryUsesExplicitKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	InfoEvery(log.Logger, "tickers", time.Minute, "read websocket msg", "value", 1)
-	InfoEvery(log.Logger, "tickers", time.Minute, "read websocket msg", "value", 2)
-	InfoEvery(log.Logger, "orders", time.Minute, "read websocket msg", "value", 3)
+	interval := 20 * time.Millisecond
+	InfoEvery(log.Logger, "tickers", interval, "read websocket msg", "value", 1)
+	InfoEvery(log.Logger, "tickers", interval, "read websocket msg", "value", 2)
+	InfoEvery(log.Logger, "orders", interval, "read websocket msg", "value", 3)
 
-	limit := limiterForInterval(time.Minute)
-	limit.mu.Lock()
-	limit.entries["tickers"].Value.(*limitEntry).allowedAt = time.Now().Add(-2 * time.Minute)
-	limit.mu.Unlock()
-	InfoEvery(log.Logger, "tickers", time.Minute, "read websocket msg", "value", 4)
+	time.Sleep(2 * interval)
+	InfoEvery(log.Logger, "tickers", interval, "read websocket msg", "value", 4)
 
 	if err := log.Close(context.Background()); err != nil {
 		t.Fatal(err)
@@ -88,15 +86,13 @@ func TestEveryHelpersSupportAllLevels(t *testing.T) {
 		{name: "warn-every", log: WarnEvery},
 		{name: "error-every", log: ErrorEvery},
 	}
+	interval := 40 * time.Millisecond
 	for _, item := range levels {
-		item.log(log.Logger, item.name, time.Minute, item.name)
-		item.log(log.Logger, item.name, time.Minute, item.name)
+		item.log(log.Logger, item.name, interval, item.name)
+		item.log(log.Logger, item.name, interval, item.name)
 	}
-	limit := limiterForInterval(time.Minute)
-	limit.mu.Lock()
-	limit.entries["warn-every"].Value.(*limitEntry).allowedAt = time.Now().Add(-2 * time.Minute)
-	limit.mu.Unlock()
-	LogEvery(context.Background(), log.Logger, slog.LevelWarn, "warn-every", time.Minute, "warn-every")
+	time.Sleep(2 * interval)
+	LogEvery(context.Background(), log.Logger, slog.LevelWarn, "warn-every", interval, "warn-every")
 
 	if err := log.Close(context.Background()); err != nil {
 		t.Fatal(err)

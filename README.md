@@ -13,6 +13,7 @@
   - [token：令牌会话后缀](#token)
   - [token/jwt：RSA JWT 编解码](#tokenjwt)
   - [waiter：按 ID 等待单次响应](#waiter)
+  - [ratelimit：按 key 固定窗口限流](#ratelimit)
   - [ebridge：WebSocket 与宿主事件桥](#ebridge)
   - [subscriber：有容量上限的订阅关系](#subscriber)
   - [single：带引用管理的泛型单例池](#single)
@@ -313,6 +314,60 @@ _ = body
 
 ---
 
+## ratelimit
+
+**使用场景**：对用户请求、任务执行、通知发送等按业务 key 做固定窗口限流，抑制窗口内的重复操作，并在下一个窗口获得被抑制的次数。适合“同一用户每秒最多执行一次”“同一任务每分钟最多告警一次”等需求。
+
+**实现思路**：每个 key 独立维护一个固定时间窗口，所有操作由互斥锁保护。`Allow` 返回包含 `Allowed` 和 `Suppressed` 的 `Decision`；允许执行的操作失败时，可通过 `Rollback` 恢复窗口。内部使用 LRU 限制 key 数量，并在访问时惰性清理长期未使用的 key，不需要为每个 key 启动 goroutine。
+
+```go
+limiter, err := ratelimit.New(
+    time.Second,
+    ratelimit.WithIdleTTL(30*time.Minute),
+    ratelimit.WithMaxKeys(10000),
+)
+if err != nil {
+    return err
+}
+
+decision := limiter.Allow("user:1001")
+if !decision.Allowed {
+    return nil // 当前窗口内的重复操作已被抑制
+}
+if decision.Suppressed > 0 {
+    // 上一个允许窗口之后，已有 decision.Suppressed 次操作被抑制。
+}
+if err := doSomething(); err != nil {
+    limiter.Rollback(decision)
+    return err
+}
+```
+
+- `interval` 必须大于零；同一 key 在窗口内首次 `Allow` 被允许，后续调用被抑制，窗口结束后再次允许。
+- `Suppressed` 表示上一次允许之后累计的抑制次数，只在允许执行的 `Decision` 中返回。
+- `Rollback` 用于撤销失败操作占用的窗口；对被拒绝、已失效或已被后续操作取代的 Decision 调用不会产生副作用。
+- `WithIdleTTL` 设置未使用 key 的保留时间，默认 `30m`；`WithMaxKeys` 设置最大 key 数，默认 `10000`，传 `0` 也使用默认值。
+- 每个 `Limiter` 实例拥有独立状态，调用方可以自行创建，也可以注入多个组件共享。`logger` 的后端限流和 `LogEvery` 系列帮助函数均复用此实现。
+
+### 异步节流执行
+
+`NewLimitExec` 适用于日志、告警和状态刷新等需要非阻塞触发的场景。它与 `Limiter` 的区别是：`Limiter` 在调用方 goroutine 中做同步限流判断，`Exec` 则由独立 goroutine 串行执行函数。
+
+```go
+ctx, cancel := context.WithCancel(context.Background())
+defer cancel()
+
+refresh := ratelimit.NewLimitExec(ctx, time.Minute, func() {
+    refreshMetrics()
+})
+refresh.Trigger() // 立即安排第一次异步执行，调用方不等待 refreshMetrics
+refresh.Trigger() // 执行或冷却期间的重复触发会被抑制
+```
+
+第一次触发会立即执行函数，函数返回后开始 `t` 时长的冷却期；执行和冷却期间的触发最多暂存一个，并在冷却结束时丢弃，不会追加补跑。`Trigger` 始终非阻塞，多个触发者共享同一 `Exec` 时函数仍串行执行。Context 取消后 worker 退出，之后调用 `Trigger` 仍然安全；触发 channel 不会关闭，避免共享实例上的并发发送 panic。
+
+---
+
 ## ebridge
 
 **使用场景**：在 HTTP/WebSocket 服务、进程内回调和 C ABI 宿主之间传递统一事件。典型用途是把外部请求注入桌面程序、脚本宿主或交易终端，再通过 RID 关联异步响应。
@@ -459,7 +514,7 @@ err := pool.Put("handler-A", "primary", func(c *Client) error {
 
 **使用场景**：同时输出应用日志、访问日志和错误日志，按级别路由到控制台或滚动文件，并通过异步写入和相同消息限流控制 I/O 压力。
 
-**实现思路**：每条日志依次经过“级别路由 → 可选限流 → slog 文本/JSON 序列化 → 可选异步队列 → Backend”。一个实例可配置多个后端，同一实例派生的 `With`、`WithGroup` 共享路由、限流和生命周期状态。自定义后端只需实现字节写入、刷新和关闭接口。
+**实现思路**：每条日志依次经过“级别路由 → 可选限流 → slog 文本/JSON 序列化 → 可选异步队列 → Backend”。限流算法复用独立的 `ratelimit` 包。一个实例可配置多个后端，同一实例派生的 `With`、`WithGroup` 共享路由、限流和生命周期状态。自定义后端只需实现字节写入、刷新和关闭接口。
 
 ### 初始化与记录日志
 
