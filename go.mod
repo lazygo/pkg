@@ -4,14 +4,14 @@ go 1.26.0
 
 require (
 	github.com/ArtisanCloud/PowerWeChat/v3 v3.4.60
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/cristalhq/jwt/v5 v5.4.0
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/smartwalle/alipay/v3 v3.2.31
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.231
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/sms v1.3.222
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.235
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/sms v1.3.232
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
-	golang.org/x/exp v0.0.0-20261211212107-2c960c75c82f
+	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9
 )
 
 require (
