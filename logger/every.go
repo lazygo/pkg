@@ -35,10 +35,28 @@ func LogEvery(ctx context.Context, log *slog.Logger, level slog.Level, key strin
 	log.Log(ctx, level, message, args...)
 }
 
+// DebugEvery writes a Debug record at most once per key and interval. Unlike
+// backend limits, the key is explicit and does not need to match record.Message.
+func DebugEvery(log *slog.Logger, key string, interval time.Duration, message string, args ...any) {
+	LogEvery(context.Background(), log, slog.LevelDebug, key, interval, message, args...)
+}
+
 // InfoEvery writes an Info record at most once per key and interval. Unlike
 // backend limits, the key is explicit and does not need to match record.Message.
 func InfoEvery(log *slog.Logger, key string, interval time.Duration, message string, args ...any) {
 	LogEvery(context.Background(), log, slog.LevelInfo, key, interval, message, args...)
+}
+
+// WarnEvery writes a Warn record at most once per key and interval. Unlike
+// backend limits, the key is explicit and does not need to match record.Message.
+func WarnEvery(log *slog.Logger, key string, interval time.Duration, message string, args ...any) {
+	LogEvery(context.Background(), log, slog.LevelWarn, key, interval, message, args...)
+}
+
+// ErrorEvery writes an Error record at most once per key and interval. Unlike
+// backend limits, the key is explicit and does not need to match record.Message.
+func ErrorEvery(log *slog.Logger, key string, interval time.Duration, message string, args ...any) {
+	LogEvery(context.Background(), log, slog.LevelError, key, interval, message, args...)
 }
 
 func limiterForInterval(interval time.Duration) *limiter {

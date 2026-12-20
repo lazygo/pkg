@@ -67,7 +67,7 @@ func TestInfoEveryWithoutInterval(t *testing.T) {
 	}
 }
 
-func TestLogEverySupportsAllLevels(t *testing.T) {
+func TestEveryHelpersSupportAllLevels(t *testing.T) {
 	log, err := newLogger(InstanceConfig{
 		Name: "test",
 		Backends: []BackendConfig{{
@@ -80,17 +80,17 @@ func TestLogEverySupportsAllLevels(t *testing.T) {
 	}
 
 	levels := []struct {
-		name  string
-		level slog.Level
+		name string
+		log  func(*slog.Logger, string, time.Duration, string, ...any)
 	}{
-		{name: "debug-every", level: slog.LevelDebug},
-		{name: "info-log-every", level: slog.LevelInfo},
-		{name: "warn-every", level: slog.LevelWarn},
-		{name: "error-every", level: slog.LevelError},
+		{name: "debug-every", log: DebugEvery},
+		{name: "info-log-every", log: InfoEvery},
+		{name: "warn-every", log: WarnEvery},
+		{name: "error-every", log: ErrorEvery},
 	}
 	for _, item := range levels {
-		LogEvery(context.Background(), log.Logger, item.level, item.name, time.Minute, item.name)
-		LogEvery(context.Background(), log.Logger, item.level, item.name, time.Minute, item.name)
+		item.log(log.Logger, item.name, time.Minute, item.name)
+		item.log(log.Logger, item.name, time.Minute, item.name)
 	}
 	limit := limiterForInterval(time.Minute)
 	limit.mu.Lock()
