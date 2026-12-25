@@ -15,24 +15,29 @@ type EventData = struct {
 	Body   json.RawMessage `json:"body"`             // 请求或响应Body
 }
 
-// SendReceiveCloser 抽象WebSocket、CallBridge等事件传输通道。
+// Transport 抽象事件传输通道，读写单位都是完整事件。
 // 实现负责具体的消息编码、传输和关闭，Event只处理连接管理、路由与响应配对。
-type SendReceiveCloser interface {
-	// Send 发送一个完整事件，用于响应回送、主动推送或宿主回调。
-	Send(data *EventData) error
-	// Receive 阻塞接收事件，并响应ctx取消。
-	Receive(ctx context.Context) (*EventData, error)
+type Transport interface {
+	// WriteEvent 写出完整事件，用于响应回送、主动推送或宿主回调。
+	WriteEvent(data *EventData) error
+	// ReadEvent 阻塞读取完整事件，并响应ctx取消。
+	ReadEvent(ctx context.Context) (*EventData, error)
 	// Close 关闭传输通道并释放底层资源。
 	Close() error
 }
 
-// Bridge 定义支持请求发送和响应等待的事件桥。
+// Requester 抽象请求注入及同 RID 响应等待能力。
+type Requester interface {
+	// Inject 将请求注入处理队列，由事件消费方通过 ReadEvent 取出。
+	Inject(ctx context.Context, req *EventData) error
+	// WaitResponse 返回等待指定 RID 响应的函数和取消函数。
+	WaitResponse(ctx context.Context, rid string) (func() (*EventData, error), func())
+}
+
+// Bridge 组合事件传输和请求响应能力。
 type Bridge interface {
-	SendReceiveCloser
-	// SendRequest 发送需要宿主处理的请求。
-	SendRequest(ctx context.Context, req *EventData) error
-	// Waiter 返回等待指定 RID 响应的函数和取消函数。
-	Waiter(ctx context.Context, rid string) (func() (*EventData, error), func())
+	Transport
+	Requester
 }
 
 var (

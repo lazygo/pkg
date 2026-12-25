@@ -372,7 +372,7 @@ refresh.Trigger() // 执行或冷却期间的重复触发会被抑制
 
 **使用场景**：在 HTTP/WebSocket 服务、进程内回调和 C ABI 宿主之间传递统一事件。典型用途是把外部请求注入桌面程序、脚本宿主或交易终端，再通过 RID 关联异步响应。
 
-**实现思路**：`EventData` 是统一消息模型；`SendReceiveCloser` 抽象发送、接收和关闭，`Bridge` 额外抽象请求发送和响应等待。`WsBridge` 负责 JSON 文本消息，`CallBridge` 使用 channel 与 `waiter` 做进程内路由，cgo 文件补充共享库宿主所需的事件队列和字符串转换。
+**实现思路**：`EventData` 是统一消息模型；`Transport` 抽象完整事件的读写和关闭，`Requester` 抽象请求注入和响应等待，`Bridge` 是二者的组合。`WsBridge` 负责 JSON 文本消息，`CallBridge` 使用 channel 与 `waiter` 做进程内路由，cgo 文件补充共享库宿主所需的事件队列和字符串转换。
 
 ```go
 type EventData = struct {
@@ -395,12 +395,12 @@ func serveEvents(w http.ResponseWriter, r *http.Request) {
     defer bridge.Close()
 
     for {
-        event, err := bridge.Receive(r.Context())
+        event, err := bridge.ReadEvent(r.Context())
         if err != nil {
             return
         }
         // 按 event.URI 处理业务，并复用 RID 回送响应。
-        err = bridge.Send(&ebridge.EventData{
+        err = bridge.WriteEvent(&ebridge.EventData{
             RID:  event.RID,
             URI:  event.URI,
             Body: json.RawMessage(`{"ok":true}`),
@@ -416,7 +416,7 @@ func serveEvents(w http.ResponseWriter, r *http.Request) {
 
 ### 进程内请求与响应
 
-`CallBridge` 的 `SendRequest` 将请求写入接收 channel；接收方处理后调用 `Send`。当事件 `RID > 0` 且存在对应等待项时，`Send` 投递给等待方；RID 为 `0` 或没有匹配等待项时，交给 `NewCallBridge` 注册的 `callback`，可用于主动推送和广播。
+`CallBridge` 的 `Inject` 将请求注入接收 channel；接收方通过 `ReadEvent` 取出并处理，再调用 `WriteEvent`。当事件 `RID > 0` 且存在对应等待项时，`WriteEvent` 投递给等待方；RID 为 `0` 或没有匹配等待项时，交给 `NewCallBridge` 注册的 `callback`，可用于主动推送和广播。
 
 ```go
 bridge := ebridge.NewCallBridge(ctx, func(event *ebridge.EventData) {
@@ -425,23 +425,23 @@ bridge := ebridge.NewCallBridge(ctx, func(event *ebridge.EventData) {
 defer bridge.Close()
 
 go func() {
-    req, err := bridge.Receive(ctx)
+    req, err := bridge.ReadEvent(ctx)
     if err != nil {
         return
     }
-    _ = bridge.Send(&ebridge.EventData{RID: req.RID, Body: json.RawMessage(`{"ok":true}`)})
+    _ = bridge.WriteEvent(&ebridge.EventData{RID: req.RID, Body: json.RawMessage(`{"ok":true}`)})
 }()
 
-wait, cancelWait := bridge.Waiter(ctx, "42")
+wait, cancelWait := bridge.WaitResponse(ctx, "42")
 defer cancelWait()
-err := bridge.SendRequest(ctx, &ebridge.EventData{RID: 42, URI: "/demo"})
+err := bridge.Inject(ctx, &ebridge.EventData{RID: 42, URI: "/demo"})
 if err != nil {
     return err
 }
 response, err := wait()
 ```
 
-需要响应的 RID 必须非零，否则 `Waiter` 返回 `ErrEventRIDRequired`。`Receive` 支持 context 取消，channel 关闭后返回 `ErrChannelClosed`；`Close` 只应调用一次，回调也不应为 nil。
+需要响应的 RID 必须非零，否则 `WaitResponse` 返回 `ErrEventRIDRequired`。`ReadEvent` 支持 context 取消，channel 关闭后返回 `ErrChannelClosed`；`Close` 只应调用一次，回调也不应为 nil。
 
 ### cgo 宿主桥接
 

@@ -11,8 +11,8 @@ import (
 )
 
 var (
-	_ SendReceiveCloser = (*WsBridge)(nil)
-	_ Bridge            = (*CallBridge)(nil)
+	_ Transport = (*WsBridge)(nil)
+	_ Bridge    = (*CallBridge)(nil)
 )
 
 // WsBridge 基于 WebSocket 连接实现事件收发。
@@ -26,8 +26,8 @@ func NewWsBridge(ctx context.Context, conn *websocket.Conn) *WsBridge {
 	return &WsBridge{ctx: ctx, conn: conn}
 }
 
-// Receive 读取并解析下一条 WebSocket 事件，收到文本 ping 时自动回复 pong。
-func (b *WsBridge) Receive(ctx context.Context) (*EventData, error) {
+// ReadEvent 读取并解析下一条 WebSocket 事件，收到文本 ping 时自动回复 pong。
+func (b *WsBridge) ReadEvent(ctx context.Context) (*EventData, error) {
 	for {
 		_, msg, err := b.conn.Read(b.ctx)
 		if err != nil {
@@ -48,8 +48,8 @@ func (b *WsBridge) Receive(ctx context.Context) (*EventData, error) {
 	}
 }
 
-// Send 将事件编码为 JSON，并通过 WebSocket 文本消息发送。
-func (b *WsBridge) Send(data *EventData) error {
+// WriteEvent 将事件编码为 JSON，并通过 WebSocket 文本消息发送。
+func (b *WsBridge) WriteEvent(data *EventData) error {
 	msg, err := json.Marshal(data)
 	if err != nil {
 		return err
@@ -84,8 +84,8 @@ func NewCallBridge(ctx context.Context, callback func(*EventData)) *CallBridge {
 	}
 }
 
-// SendRequest 将请求写入接收通道，上下文取消时返回对应错误。
-func (b *CallBridge) SendRequest(ctx context.Context, req *EventData) error {
+// Inject 将请求写入接收通道，上下文取消时返回对应错误。
+func (b *CallBridge) Inject(ctx context.Context, req *EventData) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -94,17 +94,17 @@ func (b *CallBridge) SendRequest(ctx context.Context, req *EventData) error {
 	}
 }
 
-// Waiter 返回等待指定 RID 响应的函数和取消函数。
+// WaitResponse 返回等待指定 RID 响应的函数和取消函数。
 // RID 为空或为 "0" 时，等待函数返回 ErrEventRIDRequired。
-func (b *CallBridge) Waiter(ctx context.Context, rid string) (func() (*EventData, error), func()) {
+func (b *CallBridge) WaitResponse(ctx context.Context, rid string) (func() (*EventData, error), func()) {
 	if rid == "" || rid == "0" {
 		return func() (*EventData, error) { return nil, ErrEventRIDRequired }, func() {}
 	}
 	return b.waiter.Get(ctx, rid)
 }
 
-// Receive 从通道接收事件，通道关闭时返回 ErrChannelClosed。
-func (b *CallBridge) Receive(ctx context.Context) (*EventData, error) {
+// ReadEvent 从通道接收事件，通道关闭时返回 ErrChannelClosed。
+func (b *CallBridge) ReadEvent(ctx context.Context) (*EventData, error) {
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -116,8 +116,8 @@ func (b *CallBridge) Receive(ctx context.Context) (*EventData, error) {
 	}
 }
 
-// Send 优先按非零 RID 将事件投递给等待中的请求，未匹配时调用 callback。
-func (b *CallBridge) Send(req *EventData) error {
+// WriteEvent 优先按非零 RID 将事件投递给等待中的请求，未匹配时调用 callback。
+func (b *CallBridge) WriteEvent(req *EventData) error {
 	if req.RID > 0 {
 		ok, err := b.waiter.Put(b.ctx, strconv.FormatUint(req.RID, 10), req)
 		if err != nil {

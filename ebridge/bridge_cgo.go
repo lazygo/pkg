@@ -39,8 +39,8 @@ func Request(bridge Bridge, rid uint64, uri string, headers http.Header, body []
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	wait, cancel := bridge.Waiter(ctx, strconv.FormatUint(rid, 10))
-	err := bridge.SendRequest(ctx, req)
+	wait, cancel := bridge.WaitResponse(ctx, strconv.FormatUint(rid, 10))
+	err := bridge.Inject(ctx, req)
 	if err != nil {
 		cancel()
 		return nil, err
